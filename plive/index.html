@@ -223,6 +223,7 @@ function renderHtml(lifters, club, split) {
   if (!divisions.size) return '<div class="empty">No one-lifter-per-discipline team entries in this competition.</div>';
   let html = "";
   for (const [label, teams] of divisions) {
+    if (club && !teams.some((team) => team.club === club)) continue;
     html += `<h2>${esc(label)}</h2>`;
     teams.forEach((team, i) => {
       const ours = club && team.club === club;
