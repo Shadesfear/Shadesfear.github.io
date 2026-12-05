@@ -64,6 +64,14 @@
   td b { font-size: 15px; }
   .ok { color: var(--good); } .reach { color: var(--warn); }
   .neg { color: var(--bad); } .pos { color: var(--good); }
+  .win h3 { font-size: 14px; margin: 0; padding: 10px 12px 0; }
+  .win .state { padding: 2px 12px 8px; font-size: 13px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--line); border-top: 1px solid var(--line); }
+  .tile { background: var(--ours); padding: 10px 12px; min-width: 0; }
+  .tile .who { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile .kg { font-size: 30px; font-weight: 750; line-height: 1.15; }
+  .tile .kg small { font-size: 13px; font-weight: 600; }
+  .tile .sub { font-size: 12px; color: var(--muted); }
   .empty { color: var(--muted); padding: 30px 0; text-align: center; }
 </style>
 </head>
@@ -218,6 +226,40 @@ function needsHtml(team, rivals) {
   return `<div class="card needs ours"><h3>${esc(team.name)}</h3><p>${note}</p><table><tr>${head}</tr>${rows}</table></div>`;
 }
 
+function winKgHtml(kg, entry) {
+  if (kg === null) return '<span class="open">?</span>';
+  if (kg <= entry.best) return '<span class="ok">done</span>';
+  const value = Math.max(kg, entry.floor);
+  const cls = entry.declared && value <= entry.declared ? "ok" : "reach";
+  return `<span class="${cls}">${fmtKg(value)}<small> kg</small></span>`;
+}
+
+function winHtml(team, rivals) {
+  const top = (key) => rivals.reduce((a, b) => (b[key] > a[key] ? b : a));
+  const leadNow = top("now");
+  const leadProj = top("proj");
+  const gap = team.now - leadNow.now;
+  const state = gap > 0
+    ? `<span class="pos">Leading by ${gap.toFixed(2)}</span> over ${esc(leadNow.club)}`
+    : `<span class="neg">Behind by ${(-gap).toFixed(2)}</span> to ${esc(leadNow.club)}`;
+  const open = team.entries.filter((e) => e.remaining > 0)
+    .sort((a, b) => DISCIPLINES.indexOf(a.discipline) - DISCIPLINES.indexOf(b.discipline));
+  const tiles = open.map((e) => {
+    const toWin = kgToBeat(leadProj.proj, team.proj - e.proj, e.coeff);
+    const toLead = kgToBeat(leadNow.now, team.now - e.now, e.coeff);
+    const next = e.declared ? `next ${fmtKg(e.declared)}, ` : "";
+    return `<div class="tile"><div class="who"><span class="disc">${DISCIPLINE_NAMES[e.discipline]}</span>${esc(e.name)}</div>` +
+      `<div class="kg">${winKgHtml(toWin, e)}</div>` +
+      `<div class="sub">to lead now: ${winKgHtml(toLead, e)}</div>` +
+      `<div class="sub">best ${fmtKg(e.best)}, ${next}${e.remaining} left</div></div>`;
+  }).join("");
+  const note = open.length
+    ? "Big number: kg this lifter needs to win, if all other declared lifts are good. Green: the declared lift is enough."
+    : "No attempts left for this team.";
+  return `<div class="card win ours"><h3>To win: ${esc(team.name)}</h3><div class="state">${state}</div>` +
+    `<div class="tiles">${tiles}</div><p class="sub" style="margin:0;padding:8px 12px">${note}</p></div>`;
+}
+
 function renderHtml(lifters, club, split) {
   const divisions = buildDivisions(lifters, split);
   if (!divisions.size) return '<div class="empty">No one-lifter-per-discipline team entries in this competition.</div>';
@@ -225,6 +267,10 @@ function renderHtml(lifters, club, split) {
   for (const [label, teams] of divisions) {
     if (club && !teams.some((team) => team.club === club)) continue;
     html += `<h2>${esc(label)}</h2>`;
+    for (const team of teams) {
+      const rivals = teams.filter((t) => t !== team);
+      if (club && team.club === club && rivals.length) html += winHtml(team, rivals);
+    }
     teams.forEach((team, i) => {
       const ours = club && team.club === club;
       html += `<div class="card${ours ? " ours" : ""}"><div class="team"><span class="place">${i + 1}</span>` +
